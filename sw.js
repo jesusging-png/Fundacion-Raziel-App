@@ -1,4 +1,4 @@
-const CACHE_NAME = "raziel-med-v5";
+const CACHE_NAME = "raziel-med-v6";
 const ASSETS = [
   "./",
   "./index.html",
@@ -9,9 +9,9 @@ const ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js",
   "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js",
-  "https://www.gstatic.com/firebasejs/12.16.0/firebase-app.js",
-  "https://www.gstatic.com/firebasejs/12.16.0/firebase-auth.js",
-  "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js"
+  "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js",
+  "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js",
+  "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js"
 ];
 
 self.addEventListener("install", (event) => {
