@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fundación Raziel | Sistema de Gestión Farmacéutica</title>
+  <meta name="theme-color" content="#0f766e" />
+  <link id="dynamic-manifest" rel="manifest" href="./manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    @media print {
+      body * { visibility: hidden; }
+      #receipt-printable, #receipt-printable * { visibility: visible; }
+      #receipt-printable {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100%;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Contenedor de Notificaciones Toast -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- ==================== 1. PANTALLA DE AUTENTICACIÓN ==================== -->
+  <section id="auth-screen" class="min-h-screen flex flex-col items-center justify-center p-4 bg-gradient-to-br from-teal-950 via-teal-900 to-slate-900">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-8 border border-slate-100">
+      <div class="text-center mb-6">
+        <img id="auth-logo" src="./logo.png" onerror="this.classList.add('hidden'); document.getElementById('auth-logo-fallback').classList.remove('hidden');" alt="Logo Fundación Raziel" class="h-20 w-20 object-contain mx-auto mb-3 rounded-2xl bg-slate-50 p-1.5 border border-slate-200" />
+        <div id="auth-logo-fallback" class="hidden h-16 w-16 bg-teal-100 text-teal-700 rounded-2xl flex items-center justify-center mx-auto mb-3">
+          <i data-lucide="heart-handshake" class="w-9 h-9"></i>
+        </div>
+        <h1 id="auth-title" class="text-2xl font-extrabold text-slate-900 tracking-tight">Fundación Raziel</h1>
+        <p id="auth-subtitle" class="text-xs text-slate-500 mt-1">Sistema de Gestión Farmacéutica y Jornada Médica</p>
+      </div>
+
+      <form id="form-login" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Correo Electrónico</label>
+          <input type="email" id="login-email" required placeholder="usuario@fundacionraziel.org" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-600 outline-none text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Contraseña</label>
+          <input type="password" id="login-password" required placeholder="••••••••" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-600 outline-none text-sm" />
+        </div>
+
+        <div id="auth-error" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium"></div>
+
+        <button type="submit" id="btn-login" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-3 rounded-xl transition shadow-lg shadow-teal-700/20">
+          Ingresar al Sistema
+        </button>
+      </form>
+
+      <div class="mt-6 pt-4 border-t border-slate-100 text-center select-none">
+        <span class="text-[11px] font-semibold tracking-wide text-slate-400">Desarrollado por Jesus Ging</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 2. APLICACIÓN PRINCIPAL ==================== -->
+  <div id="app-shell" class="hidden flex-1 flex flex-col">
+    <!-- Barra Superior -->
+    <header class="bg-teal-900 text-white shadow-md sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <img id="header-logo" src="./logo.png" onerror="this.classList.add('hidden'); document.getElementById('header-logo-fallback').classList.remove('hidden');" alt="Logo" class="h-10 w-10 object-contain rounded-xl bg-white p-1" />
+          <div id="header-logo-fallback" class="hidden h-10 w-10 rounded-xl bg-teal-800 flex items-center justify-center">
+            <i data-lucide="pill" class="w-5 h-5 text-teal-200"></i>
+          </div>
+          <div>
+            <h1 id="header-org-name" class="font-bold text-base leading-tight">Fundación Raziel</h1>
+            <div class="flex items-center gap-1.5 text-xs text-teal-200">
+              <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i>
+              <span id="header-jornada-text">Jornada General</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3">
+          <!-- Indicador de Red -->
+          <div id="network-badge" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-teal-800 text-teal-100 border border-teal-700">
+            <span id="network-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="network-text">En Línea</span>
+          </div>
+
+          <!-- Cola Pendiente Offline -->
+          <div id="pending-sync-badge" class="hidden px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500 text-slate-900">
+            Sync: <span id="pending-sync-count">0</span>
+          </div>
+
+          <!-- Operador en Turno y Relevo PIN -->
+          <button id="btn-switch-operator" title="Relevo rápido de operador por PIN" class="flex items-center gap-2 bg-teal-800 hover:bg-teal-700 px-3 py-1.5 rounded-xl border border-teal-700 text-left transition">
+            <i data-lucide="user-check" class="w-4 h-4 text-teal-300"></i>
+            <div>
+              <div id="active-operator-name" class="text-xs font-bold leading-none">Operador</div>
+              <div id="active-operator-role" class="text-[10px] text-teal-300 mt-0.5">Voluntario</div>
+            </div>
+          </button>
+
+          <button id="btn-logout" title="Cerrar Sesión" class="p-2 rounded-xl bg-teal-800 hover:bg-rose-700 text-teal-100 hover:text-white transition">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Navegación por Pestañas -->
+      <nav class="bg-white text-slate-600 border-b border-slate-200 overflow-x-auto">
+        <div class="max-w-7xl mx-auto px-4 flex gap-2">
+          <button id="nav-entrega" data-tab="entrega" class="tab-btn active px-4 py-3 text-sm font-semibold border-b-2 border-teal-700 text-teal-800 whitespace-nowrap flex items-center gap-2">
+            <i data-lucide="hand-heart" class="w-4 h-4"></i> Entrega a Beneficiarios
+          </button>
+          <button id="nav-inventario" data-tab="inventario" class="tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap flex items-center gap-2">
+            <i data-lucide="package" class="w-4 h-4"></i> Inventario y Lotes
+          </button>
+          <button id="nav-historial" data-tab="historial" class="tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap flex items-center gap-2">
+            <i data-lucide="clipboard-list" class="w-4 h-4"></i> Historial y Actas
+          </button>
+          <button id="nav-config" data-tab="config" class="tab-btn hidden px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap flex items-center gap-2">
+            <i data-lucide="settings" class="w-4 h-4"></i> Configuración
+          </button>
+        </div>
+      </nav>
+    </header>
+
+    <!-- Contenido Principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+
+      <!-- ==================== VISTA 1: ENTREGA ==================== -->
+      <section id="view-entrega" class="space-y-4">
+        <div id="ben-history-alert" class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 flex items-start gap-3">
+          <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5"></i>
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wide text-amber-800">Alerta de Entrega Previa</div>
+            <p id="ben-history-text" class="text-sm mt-0.5"></p>
+          </div>
+        </div>
+
+        <form id="form-entrega" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-6">
+          <div>
+            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2 border-b border-slate-100 pb-2 mb-4">
+              <i data-lucide="user" class="w-4 h-4 text-teal-700"></i> 1. Datos del Beneficiario
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Cédula de Identidad *</label>
+                <div class="flex gap-1.5">
+                  <select id="ben-ced-tipo" class="px-2.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold">
+                    <option value="V">V</option>
+                    <option value="E">E</option>
+                    <option value="P">P</option>
+                  </select>
+                  <input type="text" id="ben-ced-num" required placeholder="Ej. 12345678" class="flex-1 px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-teal-600" />
+                  <button type="button" id="btn-buscar-ben" class="px-3 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-xl text-xs font-bold">Buscar</button>
+                </div>
+              </div>
+              <div class="md:col-span-2">
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre y Apellido Completo *</label>
+                <input type="text" id="ben-nombre" required placeholder="Nombre completo del paciente" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-teal-600" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Fecha de Nacimiento</label>
+                <input type="date" id="ben-nacimiento" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Edad Calculada</label>
+                <input type="text" id="ben-edad-display" readonly placeholder="Automático" class="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-sm text-slate-600" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Teléfono (WhatsApp)</label>
+                <input type="tel" id="ben-telefono" placeholder="0414-0000000" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Sector / Comunidad</label>
+                <input type="text" id="ben-sector" placeholder="Ej. Araira / Guatire" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Diagnóstico / Patología</label>
+                <input type="text" id="ben-patologia" placeholder="Ej. Hipertensión, Fiebre..." class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm" />
+              </div>
+              <div class="flex items-center pt-5">
+                <label class="flex items-center gap-2 cursor-pointer text-sm font-medium text-slate-700">
+                  <input type="checkbox" id="ben-receta" class="w-4 h-4 rounded text-teal-700" />
+                  Presenta Récipe Médico
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2 border-b border-slate-100 pb-2 mb-4">
+              <i data-lucide="pill" class="w-4 h-4 text-teal-700"></i> 2. Medicamento a Dispensar
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div class="md:col-span-2">
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Medicamento Disponible *</label>
+                <select id="ent-med-select" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-teal-600">
+                  <option value="">-- Selecciona un medicamento con stock disponible --</option>
+                </select>
+                <p id="ent-lote-info" class="text-xs text-slate-500 mt-1">Selecciona un fármaco para ver detalles.</p>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Cantidad (Cajas / Blíster) *</label>
+                <input type="number" id="ent-cantidad" required min="1" value="1" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold" />
+              </div>
+              <div class="md:col-span-2">
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Posología / Indicaciones al Paciente</label>
+                <input type="text" id="ent-posologia" placeholder="Ej. 1 tableta cada 8 horas por 5 días" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Observaciones</label>
+                <input type="text" id="ent-observaciones" placeholder="Opcional" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm" />
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" id="btn-submit-entrega" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-teal-700/20 flex items-center justify-center gap-2 transition">
+            <i data-lucide="check-circle" class="w-5 h-5"></i> Confirmar Entrega y Generar Comprobante
+          </button>
+        </form>
+      </section>
+
+      <!-- ==================== VISTA 2: INVENTARIO ==================== -->
+      <section id="view-inventario" class="hidden space-y-5">
+        <!-- KPIs -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-xs text-slate-500 font-medium">Unidades Disponibles</div>
+            <div id="kpi-total-cajas" class="text-2xl font-extrabold text-teal-800 mt-1">0</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-xs text-slate-500 font-medium">Alertas Caducidad</div>
+            <div id="kpi-por-vencer" class="text-2xl font-extrabold text-amber-600 mt-1">0</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-xs text-slate-500 font-medium">Entregas Hoy</div>
+            <div id="kpi-entregas-hoy" class="text-2xl font-extrabold text-slate-800 mt-1">0</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-xs text-slate-500 font-medium">Beneficiarios Únicos</div>
+            <div id="kpi-beneficiarios" class="text-2xl font-extrabold text-slate-800 mt-1">0</div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-lg font-bold text-slate-800">Control de Existencias por Lote</h2>
+          <button id="btn-toggle-lote-form" class="hidden bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5">
+            <i data-lucide="plus" class="w-4 h-4"></i> Ingresar Nuevo Lote
+          </button>
+        </div>
+
+        <!-- Formulario Nuevo Lote (Solo Admin) -->
+        <div id="card-new-lote" class="hidden bg-white p-5 rounded-2xl border border-teal-200 shadow-sm">
+          <h3 class="text-sm font-bold text-teal-900 mb-3">Registrar Entrada de Medicamento / Donación</h3>
+          <form id="form-new-lote" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <input type="text" id="lote-nombre" required placeholder="Nombre Comercial *" class="px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+            <input type="text" id="lote-principio" placeholder="Principio Activo" class="px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+            <select id="lote-forma" class="px-3 py-2 border border-slate-300 rounded-xl text-sm">
+              <option value="Tabletas / Cápsulas">Tabletas / Cápsulas</option>
+              <option value="Jarabe / Suspensión">Jarabe / Suspensión</option>
+              <option value="Ampollas / Inyectable">Ampollas / Inyectable</option>
+              <option value="Crema / Ungüento">Crema / Ungüento</option>
+              <option value="Gotas">Gotas</option>
+              <option value="Insumo Médico">Insumo Médico</option>
+            </select>
+            <input type="text" id="lote-concentracion" placeholder="Concentración (ej. 500mg)" class="px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+            <select id="lote-categoria" class="px-3 py-2 border border-slate-300 rounded-xl text-sm">
+              <option value="Analgésicos / Antipiréticos">Analgésicos / Antipiréticos</option>
+              <option value="Antibióticos">Antibióticos</option>
+              <option value="Antihipertensivos / Cardíacos">Antihipertensivos / Cardíacos</option>
+              <option value="Pediátricos">Pediátricos</option>
+              <option value="Gastrointestinales">Gastrointestinales</option>
+              <option value="Respiratorios / Antialérgicos">Respiratorios / Antialérgicos</option>
+              <option value="Vitaminas / Suplementos">Vitaminas / Suplementos</option>
+              <option value="General">General</option>
+            </select>
+            <input type="text" id="lote-codigo" required placeholder="Código de Lote *" class="px-3 py-2 border border-slate-300 rounded-xl text-sm uppercase" />
+            <div>
+              <label class="block text-[10px] text-slate-500">Fecha Caducidad *</label>
+              <input type="date" id="lote-caducidad" required class="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-sm" />
+            </div>
+            <input type="number" id="lote-cantidad" required min="1" placeholder="Cantidad Unidades *" class="px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+            <input type="text" id="lote-donante" placeholder="Donante / Proveedor" class="px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+            <div>
+              <label class="block text-[10px] text-slate-500">Fecha Recepción</label>
+              <input type="date" id="lote-recepcion" class="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-sm" />
+            </div>
+            <div class="sm:col-span-2 flex items-end">
+              <button type="submit" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-2 rounded-xl text-sm">Guardar Lote en Inventario</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Filtros Inventario -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 flex flex-wrap gap-3">
+          <input type="text" id="inv-search" placeholder="Buscar por nombre, principio activo o lote..." class="flex-1 min-w-[200px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm" />
+          <select id="inv-filter-cat" class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm">
+            <option value="">Todas las Categorías</option>
+            <option value="Analgésicos / Antipiréticos">Analgésicos / Antipiréticos</option>
+            <option value="Antibióticos">Antibióticos</option>
+            <option value="Antihipertensivos / Cardíacos">Antihipertensivos / Cardíacos</option>
+            <option value="Pediátricos">Pediátricos</option>
+            <option value="Gastrointestinales">Gastrointestinales</option>
+            <option value="Respiratorios / Antialérgicos">Respiratorios / Antialérgicos</option>
+            <option value="Vitaminas / Suplementos">Vitaminas / Suplementos</option>
+            <option value="General">General</option>
+          </select>
+          <select id="inv-filter-status" class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm">
+            <option value="">Todos los Estados</option>
+            <option value="disponible">Con Stock Vigente</option>
+            <option value="bajo">Stock Bajo (≤ 5)</option>
+            <option value="vencimiento">Próximos a Vencer / Vencidos</option>
+          </select>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-sm">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                <th class="px-4 py-3">Medicamento</th>
+                <th class="px-4 py-3">Categoría</th>
+                <th class="px-4 py-3">Lote / Donante</th>
+                <th class="px-4 py-3">Caducidad</th>
+                <th class="px-4 py-3 text-center">Disponible</th>
+                <th class="px-4 py-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="inv-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ==================== VISTA 3: HISTORIAL Y REPORTES ==================== -->
+      <section id="view-historial" class="hidden space-y-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap gap-2 flex-1">
+            <select id="hist-filter-jornada" class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm">
+              <option value="">Todas las Jornadas</option>
+            </select>
+            <input type="text" id="hist-search" placeholder="Buscar por cédula, paciente, fármaco o acta..." class="flex-1 min-w-[200px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm" />
+          </div>
+          <div class="flex gap-2">
+            <button id="btn-export-excel" class="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Excel (.xlsx)
+            </button>
+            <button id="btn-export-pdf-acta" class="px-3.5 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5">
+              <i data-lucide="file-text" class="w-4 h-4"></i> Acta Oficial PDF
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-sm">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                <th class="px-4 py-3">Acta / Fecha</th>
+                <th class="px-4 py-3">Beneficiario</th>
+                <th class="px-4 py-3">Medicamento</th>
+                <th class="px-4 py-3">Operador</th>
+                <th class="px-4 py-3 text-center">Estado</th>
+                <th class="px-4 py-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="hist-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ==================== VISTA 4: CONFIGURACIÓN (ADMIN) ==================== -->
+      <section id="view-config" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Jornadas -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
+          <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+            <i data-lucide="map-pin" class="w-4 h-4 text-teal-700"></i> Jornadas Médicas
+          </h3>
+          <form id="form-new-jornada" class="space-y-2.5">
+            <input type="text" id="jor-nombre" required placeholder="Nombre de la Jornada (ej. Jornada Parroquia Bolívar)" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+            <div class="grid grid-cols-2 gap-2">
+              <input type="date" id="jor-fecha" required class="px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+              <input type="text" id="jor-lugar" required placeholder="Comunidad / Lugar" class="px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+            </div>
+            <button type="submit" class="w-full bg-teal-700 text-white py-2 rounded-xl text-xs font-bold">Crear y Activar Jornada</button>
+          </form>
+          <div id="jornadas-list" class="space-y-2 max-h-48 overflow-y-auto"></div>
+        </div>
+
+        <!-- Usuarios y PIN -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
+          <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+            <i data-lucide="users" class="w-4 h-4 text-teal-700"></i> Equipo y PIN de Relevo
+          </h3>
+          <form id="form-new-user" class="space-y-2.5">
+            <div class="grid grid-cols-2 gap-2">
+              <input type="text" id="usr-nombre" required placeholder="Nombre y Apellido" class="px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+              <input type="email" id="usr-email" required placeholder="Correo Electrónico" class="px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <input type="password" id="usr-password" required minlength="6" placeholder="Contraseña" class="px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+              <select id="usr-role" class="px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                <option value="voluntario">Voluntario</option>
+                <option value="admin">Administrador</option>
+              </select>
+              <input type="text" id="usr-pin" required maxlength="4" pattern="[0-9]{4}" placeholder="PIN 4 díg." class="px-3 py-2 border border-slate-300 rounded-xl text-sm text-center font-mono" />
+            </div>
+            <button type="submit" class="w-full bg-teal-700 text-white py-2 rounded-xl text-xs font-bold">Registrar Miembro del Equipo</button>
+          </form>
+          <div id="users-list" class="space-y-2 max-h-48 overflow-y-auto"></div>
+        </div>
+
+        <!-- Cuotas por Mesa -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
+          <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+            <i data-lucide="sliders" class="w-4 h-4 text-teal-700"></i> Cuotas por Mesa
+          </h3>
+          <form id="form-new-cuota" class="space-y-2.5">
+            <input type="text" id="cuota-mesa" required placeholder="Nombre de Mesa (ej. Mesa 1 - Pediatría)" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+            <div class="grid grid-cols-3 gap-2">
+              <select id="cuota-med-select" required class="col-span-2 px-3 py-2 border border-slate-300 rounded-xl text-sm"></select>
+              <input type="number" id="cuota-cantidad" required min="1" placeholder="Cupo" class="px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+            </div>
+            <button type="submit" class="w-full bg-teal-700 text-white py-2 rounded-xl text-xs font-bold">Asignar Cuota</button>
+          </form>
+          <div id="cuotas-list" class="space-y-2 max-h-48 overflow-y-auto"></div>
+        </div>
+
+        <!-- Marca Blanca -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
+          <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+            <i data-lucide="palette" class="w-4 h-4 text-teal-700"></i> Identidad Institucional
+          </h3>
+          <form id="form-brand-config" class="space-y-2.5">
+            <input type="text" id="cfg-org-name" placeholder="Nombre de la Fundación" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+            <input type="text" id="cfg-subtitle" placeholder="Subtítulo" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+            <input type="text" id="cfg-footer" placeholder="Pie de página legal en comprobantes" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+            <div class="flex items-center gap-3">
+              <input type="file" id="cfg-logo-file" accept="image/png,image/jpeg" class="text-xs flex-1" />
+              <img id="cfg-logo-preview" src="" alt="Vista previa" class="hidden h-10 w-10 object-contain rounded border" />
+              <button type="button" id="btn-clear-logo" class="text-xs text-rose-600 hover:underline">Quitar</button>
+            </div>
+            <button type="submit" class="w-full bg-teal-700 text-white py-2 rounded-xl text-xs font-bold">Guardar Identidad</button>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <footer class="py-4 text-center text-[11px] font-semibold text-slate-400 select-none">
+      Desarrollado por Jesus Ging
+    </footer>
+  </div>
+
+  <!-- ==================== MODALES ==================== -->
+  <!-- Modal Relevo PIN -->
+  <div id="modal-pin" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl">
+      <h3 class="font-bold text-slate-900 text-base">Relevo Rápido de Operador</h3>
+      <select id="pin-user-select" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"></select>
+      <input type="password" id="pin-input" maxlength="4" inputmode="numeric" placeholder="PIN de 4 dígitos" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-center font-mono text-lg tracking-widest" />
+      <p id="pin-error" class="hidden text-xs text-rose-600 font-semibold">PIN incorrecto.</p>
+      <div class="flex gap-2">
+        <button type="button" id="btn-cancel-pin" class="flex-1 py-2 bg-slate-100 rounded-xl text-xs font-bold">Cancelar</button>
+        <button type="button" id="btn-confirm-pin" class="flex-1 py-2 bg-teal-700 text-white rounded-xl text-xs font-bold">Confirmar Turno</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Anular Entrega -->
+  <div id="modal-annul" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl">
+      <h3 class="font-bold text-rose-700 text-base">Anular Entrega y Reintegrar Stock</h3>
+      <p id="annul-entrega-desc" class="text-xs text-slate-600"></p>
+      <input type="hidden" id="annul-entrega-id" />
+      <input type="text" id="annul-motivo" placeholder="Motivo de la anulación *" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+      <div class="flex gap-2">
+        <button type="button" id="btn-cancel-annul" class="flex-1 py-2 bg-slate-100 rounded-xl text-xs font-bold">Cancelar</button>
+        <button type="button" id="btn-confirm-annul" class="flex-1 py-2 bg-rose-700 text-white rounded-xl text-xs font-bold">Anular Acta</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Comprobante de Entrega -->
+  <div id="modal-receipt" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+      <div id="receipt-printable" class="border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
+        <div class="flex items-center gap-3 border-b border-slate-200 pb-3">
+          <img id="rec-logo" src="" alt="Logo" class="hidden h-10 w-10 object-contain" />
+          <div>
+            <div id="rec-org-name" class="font-extrabold text-sm text-teal-900">Fundación Raziel</div>
+            <div id="rec-subtitle" class="text-[11px] text-slate-500"></div>
+          </div>
+        </div>
+        <div class="flex justify-between text-[11px] bg-slate-50 p-2 rounded-lg">
+          <span>Acta: <strong id="rec-id"></strong></span>
+          <span id="rec-fecha"></span>
+        </div>
+        <div class="space-y-1">
+          <div><strong>Jornada:</strong> <span id="rec-jornada"></span></div>
+          <div><strong>Beneficiario:</strong> <span id="rec-ben-nombre"></span> (<span id="rec-ben-cedula"></span>)</div>
+          <div><strong>Edad / Sector:</strong> <span id="rec-ben-edad"></span> • <span id="rec-ben-sector"></span></div>
+          <div><strong>Patología:</strong> <span id="rec-ben-patologia"></span></div>
+        </div>
+        <div class="border-t border-b border-slate-200 py-2 space-y-1">
+          <div class="font-bold text-teal-900 text-sm" id="rec-med-nombre"></div>
+          <div id="rec-med-detalle" class="text-slate-600"></div>
+          <div><strong>Cantidad Entregada:</strong> <span id="rec-cantidad"></span></div>
+          <div><strong>Indicaciones:</strong> <span id="rec-posologia"></span></div>
+        </div>
+        <div class="text-[11px] text-slate-500">
+          <div><strong>Dispensado por:</strong> <span id="rec-operador"></span></div>
+          <div id="rec-footer" class="italic mt-1"></div>
+        </div>
+      </div>
+
+      <div class="no-print grid grid-cols-3 gap-2">
+        <button type="button" id="btn-print-receipt" class="py-2.5 bg-slate-800 text-white rounded-xl text-xs font-bold">Imprimir</button>
+        <button type="button" id="btn-whatsapp-receipt" class="py-2.5 bg-emerald-600 text-white rounded-xl text-xs font-bold">WhatsApp</button>
+        <button type="button" id="btn-close-receipt" class="py-2.5 bg-slate-200 text-slate-800 rounded-xl text-xs font-bold">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById("form-login")?.addEventListener("submit", function (e) {
+      if (!window.__razielReady) {
+        e.preventDefault();
+        const err = document.getElementById("auth-error");
+        if (err) {
+          err.textContent = "El archivo app.js aún no cargó o tiene un error de sintaxis. Verifica que app.js esté subido en minúsculas en la raíz de GitHub y presiona Ctrl+Shift+R.";
+          err.classList.remove("hidden");
+        }
+      }
+    });
+  </script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
